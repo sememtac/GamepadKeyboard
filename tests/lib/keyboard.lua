@@ -20,6 +20,7 @@ function InCombatLockdown() return world.combat end
 function print(s) world.printed[#world.printed + 1] = s end
 function strtrim(s) return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 function tinsert(t, v) table.insert(t, v) end
+issecretvalue = W.isSecret -- (the game's secrets: see W.secret)
 UISpecialFrames, SlashCmdList = {}, {}
 UIParent = W.CreateFrame("Frame", "UIParent"); UIParent.height = 1000
 GAMEPAD_FACE_BOTTOM, GAMEPAD_FACE_RIGHT = "PAD1", "PAD2"
@@ -435,7 +436,8 @@ function EventRegistry:TriggerEvent(event, ...)
 end
 
 -- ---- load ---------------------------------------------------------------------------------------------
-H.loadAddon({})
+local addon = {} -- (its namespace: read only by the secrets sweep - the suites go by what the player sees)
+H.loadAddon(addon)
 check(SlashCmdList.GAMEPADKEYBOARD ~= nil and SLASH_GAMEPADKEYBOARD1 == "/gk", "/gk")
 -- The game loads the saved table after the addon's files, then fires ADDON_LOADED.
 check(optionsPanel.category == nil, "(no options before the saved table is loaded)")
@@ -519,6 +521,26 @@ savedTable.closeOnEnter = nil; page.OnRefresh(page)
 poll(); poll()
 check(W.focused == nil, "loading takes no typing focus (a text box of ours shown with auto-focus would keep every key)")
 
+-- Where a secret got into what the keyboard keeps, says or sends (nil: nowhere) - its line and chats, its
+-- notes, the macro lines run and waiting on its Enter keys. Frames aren't looked into (the game's boxes may
+-- hold secrets).
+local function secretIn(value, path, seen)
+	if W.isSecret(value) then return path end
+	if type(value) == "string" then return value:find(W.SECRET_TEXT, 1, true) and path or nil end
+	if type(value) ~= "table" or seen[value] or value.IsShown then return nil end
+	seen[value] = true
+	for k, v in pairs(value) do
+		local found = secretIn(k, path .. "[" .. tostring(k) .. "]", seen) or secretIn(v, path .. "." .. tostring(k), seen)
+		if found then return found end
+	end
+end
+local function secretsLeaked()
+	local state, enterLines = addon.S, {}
+	for i, enter in ipairs(GamepadKeyboardFrame and GamepadKeyboardFrame.EnterKeys or {}) do enterLines[i] = enter.attrs.macrotext end
+	return (secretIn({ text = state.text, chat = state.chat, seenChat = state.seenChat, chatDraft = state.chatDraft,
+		whisperedTo = state.whisperedTo, printed = world.printed, macros = macros, enterLines = enterLines }, "", {}))
+end
+
 local function keyboard() return GamepadKeyboardFrame end
 -- What a FontString shows, read left to right: "||" is one "|", "|cAARRGGBB" and "|r" are colour codes.
 local function shown(s)
@@ -589,6 +611,7 @@ local function finish()
 	local seenWrites, writes = {}, {}
 	for _, w in ipairs(chatWrites) do if not seenWrites[w] then seenWrites[w] = true; writes[#writes + 1] = w end end
 	check(#chatWrites == 0, "the keyboard never wrote into Blizzard's chat box (" .. table.concat(writes, ", ") .. ")")
+	check(secretsLeaked() == nil, "no secret of the game's in what the keyboard keeps, says or sends (" .. tostring(secretsLeaked()) .. ")")
 	H.finish()
 end
 
@@ -655,6 +678,7 @@ local exports = {
 	pressA = pressA,
 	preview = preview,
 	savedTable = savedTable,
+	secretsLeaked = secretsLeaked,
 	secureClick = secureClick,
 	shared = shared,
 	shown = shown,

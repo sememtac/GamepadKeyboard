@@ -3,13 +3,16 @@
 
 local ADDON_NAME, ns = ...;
 local S = ns.S;
-local Utf8Length = ns.Utf8Length;
+local IsSecret, Utf8Length = ns.IsSecret, ns.Utf8Length;
 
 -- The chats the chat key's list offers. Reply: a whisper to whoever whispered last (Blizzard's own getter,
--- which only reads).
+-- which only reads) - none if the game keeps who it was secret.
 local function LastTell()
 	if ChatFrameUtil and ChatFrameUtil.GetLastTellTarget then
-		return ChatFrameUtil.GetLastTellTarget();
+		local target, chatType = ChatFrameUtil.GetLastTellTarget();
+		if not (IsSecret(target) or IsSecret(chatType)) then
+			return target, chatType;
+		end
 	end
 end
 
@@ -43,10 +46,17 @@ local function ChatLabel(to)
 	return CHAT_LABELS[chatType] or "Chat";
 end
 
--- A chat box's chat type as it is (its attributes: reading them is all the keyboard does to the box).
-local function ChatOf(box)
-	return { chatType = box:GetAttribute("chatType"), tellTarget = box:GetAttribute("tellTarget"),
-		channelTarget = box:GetAttribute("channelTarget") };
+-- A chat box's chat type as it is (its attributes: reading them is all the keyboard does to the box), or
+-- its sticky type's. With a secret among them (a whisper to someone the game hides from addons; a box holding
+-- one answers addons only in secrets after that) the chat is HIDDEN: no macro line can say it.
+local HIDDEN = "HIDDEN";
+local function ChatOf(box, typeAttribute)
+	local chatType = box:GetAttribute(typeAttribute or "chatType");
+	local tellTarget, channelTarget = box:GetAttribute("tellTarget"), box:GetAttribute("channelTarget");
+	if IsSecret(chatType) or IsSecret(tellTarget) or IsSecret(channelTarget) then
+		return { chatType = HIDDEN };
+	end
+	return { chatType = chatType, tellTarget = tellTarget, channelTarget = channelTarget };
 end
 
 -- A chat told from another by its type and who it's to (a change in the box: a whisper started there).
@@ -82,10 +92,11 @@ end
 
 -- The chat the keyboard opens in over a chat box: an unsent line's own, unless a whisper was started in the
 -- box since the line was left (a name's menu, the reply key) - not the box still in, or sticking to, the
--- whisper it had then - else the box's.
+-- whisper it had then - or the box's chat is hidden (a whisper too, likely); else the box's.
 local function ChatFor(box)
 	local boxChat = ChatOf(box);
-	if S.chatDraft and not (IsWhisper(boxChat.chatType) and not S.chatDraft.boxChats[ChatKey(boxChat)]) then
+	if S.chatDraft and boxChat.chatType ~= HIDDEN
+		and not (IsWhisper(boxChat.chatType) and not S.chatDraft.boxChats[ChatKey(boxChat)]) then
 		return S.chatDraft.chat;
 	end
 	return boxChat;
@@ -121,7 +132,7 @@ local function SameChat(entry)
 	return entry.chatType == S.chat.chatType;
 end
 
-ns.CHAT_TYPES, ns.ChatFor, ns.ChatKey, ns.ChatLabel = CHAT_TYPES, ChatFor, ChatKey, ChatLabel;
+ns.CHAT_TYPES, ns.ChatFor, ns.ChatKey, ns.ChatLabel, ns.HIDDEN = CHAT_TYPES, ChatFor, ChatKey, ChatLabel, HIDDEN;
 ns.ChatLine, ns.ChatOf, ns.ChatTypesToUse, ns.EntryChat = ChatLine, ChatOf, ChatTypesToUse, EntryChat;
 ns.IsWhisper, ns.LastTell, ns.MAX_LINE, ns.SameChat = IsWhisper, LastTell, MAX_LINE, SameChat;
 ns.Sayable = Sayable;

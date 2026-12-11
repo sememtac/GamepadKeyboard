@@ -1,5 +1,13 @@
 # Gamepad Keyboard
 
+## 1.2.1
+
+- Fixed: a Lua error ("attempt to perform boolean test on a secret boolean value") on choosing Chat after a
+  whisper the game keeps secret (one in combat or an instance). The game now hides some players' names from
+  addons, and a chat box holding one answers addons only in secrets. The keyboard now leaves that chat to a
+  real keyboard and says why, once; a /reload brings it back if it stays that way. Whoever whispered last
+  isn't offered as a reply while their name is secret.
+
 ## 1.2.0
 
 - The Auction House's search box works with the keyboard. Enter (or holding A) presses its Search button,

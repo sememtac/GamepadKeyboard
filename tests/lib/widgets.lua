@@ -66,14 +66,39 @@ function Region:Hide()
 end
 function Region:SetShown(v) if v then self:Show() else self:Hide() end end
 function Region:GetParent() return self.parent end
-function Region:IsForbidden() return self.forbidden == true end
+
+-- Secret values: what the game hands addon code instead of some values in combat or an instance (a
+-- whisperer's name, say). Addon code may keep one or pass it on, not look into it: a test's secret errors
+-- when indexed, called, measured or used in sums; joined to text it stays secret; as text (tostring) it's
+-- W.SECRET_TEXT, for a sweep to find. Lua can't refuse a secret's boolean test or comparison as the game
+-- does - the tests check what the keyboard ends up holding instead.
+-- An object the game made secret (o.secretObject: the chat box once it holds a hidden name) answers the
+-- addon's IsForbidden, IsObjectType, GetName and GetAttribute in secrets (one aspect, as the game has it).
+W.SECRET_TEXT = "<secret>"
+local SECRET = {}
+local function refuseSecret() error("a secret value looked into by addon code", 2) end
+for _, event in ipairs({ "__index", "__newindex", "__call", "__len", "__unm", "__add", "__sub", "__mul", "__div",
+	"__mod", "__pow", "__lt", "__le" }) do SECRET[event] = refuseSecret end
+SECRET.__concat = function() return W.secret() end
+SECRET.__tostring = function() return W.SECRET_TEXT end
+function W.secret(value) return setmetatable({ [1] = value }, SECRET) end
+function W.isSecret(value) return getmetatable(value) == SECRET end
+local function SecretTo(self, value) -- (to the addon's code - level 3: the method's caller; never a tail call)
+	if self.secretObject and world and world.isAddonCaller and world.isAddonCaller(3) and value ~= nil then
+		return W.secret(value)
+	end
+	return value
+end
+
+function Region:IsForbidden() return (SecretTo(self, self.forbidden == true)) end
 function Region:GetSourceLocation() return self.sourceLocation end -- the file it was made in (nothing if unknown)
-function Region:IsObjectType(t)
+local function IsObjectType(self, t)
 	if self.kind == t then return true end
 	if t == "Button" and self.kind == "CheckButton" then return true end
 	if t == "Frame" and classOf(self.kind) == "Frame" then return true end
 	return false
 end
+function Region:IsObjectType(t) return (SecretTo(self, IsObjectType(self, t))) end
 
 local Texture = setmetatable({}, { __index = Region })
 function Texture:SetTexture(t) self.texture = t end
@@ -113,7 +138,7 @@ function Frame:SetAttribute(k, v)
 	if self.blizzard and not W.inSecure then W.violations[#W.violations + 1] = tostring(k) end
 	if world.onSetAttribute then world.onSetAttribute(self, k, v) else self.attrs[k] = v end
 end
-function Frame:GetAttribute(k) return self.attrs[k] end
+function Frame:GetAttribute(k) return (SecretTo(self, self.attrs[k])) end
 function Frame:CreateTexture() return W.region("Texture", self) end
 function Frame:CreateFontString() return W.region("FontString", self) end
 function Frame:CreateMaskTexture() return W.region("MaskTexture", self) end
@@ -137,7 +162,7 @@ function Frame:StartMoving() if not RefusedInCombat(self) then self.moving = tru
 function Frame:StopMovingOrSizing() self.moving = false end
 function Frame:SetClampedToScreen(v) self.clamped = v end
 function Frame:SetToplevel(v) self.toplevel = v end
-function Frame:GetName() return self.name end
+function Frame:GetName() return (SecretTo(self, self.name)) end
 -- A set centre, else from a point at an offset in its parent (the keys: TOPLEFT, x, y).
 function Frame:GetCenter()
 	if self.center then return self.center[1], self.center[2] end

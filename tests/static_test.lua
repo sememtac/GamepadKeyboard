@@ -108,4 +108,32 @@ else
 	end
 end
 
+-- ---- the game's secrets --------------------------------------------------------------------------------------
+-- What the game may answer addon code in secrets (a box's text, name and attributes, whether it's forbidden)
+-- is read through the addon's scrubs: a secret tested or compared is an error in the game, which the other
+-- suites' Lua can't make it. Text: only by TextOf (or the keyboard's own chat keys); names: only in Plain();
+-- attributes: only by ChatOf (or the keyboard's own Enter keys); IsForbidden: only into a local `forbidden`,
+-- for IsSecret to look at before anything tests it.
+local RULES = {
+	{ call = ":GetText%(", ok = function(line, file)
+		return line:find("chatKey:GetText()", 1, true) or (file == "Core/Core.lua" and line:find("Plain(box:GetText())", 1, true)) end },
+	{ call = ":GetName%(", ok = function(line)
+		return select(2, line:gsub(":GetName%(", "")) == select(2, line:gsub("Plain%([%w_%.]+:GetName%(%)%)", "")) end },
+	{ call = ":GetAttribute%(", ok = function(line, file)
+		return file == "Keyboard/Chat.lua" or line:find("button:GetAttribute(", 1, true) end },
+	{ call = ":IsForbidden%(", ok = function(line) return line:match("^%s*local forbidden = [%w_%.]+:IsForbidden%(%);") end },
+}
+local unscrubbed = {}
+for _, file in ipairs(files) do
+	local n = 0
+	for line in (H.read(H.root .. "/" .. file) .. "\n"):gmatch("([^\n]*)\n") do
+		n = n + 1
+		local code = line:gsub("%-%-.*$", "")
+		for _, rule in ipairs(RULES) do
+			if code:find(rule.call) and not rule.ok(code, file) then unscrubbed[#unscrubbed + 1] = file .. ":" .. n end
+		end
+	end
+end
+check(#unscrubbed == 0, "what can come back secret is read through the scrubs (" .. table.concat(unscrubbed, ", ") .. ")")
+
 H.finish()

@@ -204,12 +204,28 @@ local function Utf8Length(s)
 	return select(2, s:gsub("[^\128-\191]", ""));
 end
 
+-- The game's secret values: what it hands addon code instead of some values in combat or an instance - a
+-- whisperer's name, say, and then whatever is asked of a text box holding one. Addon code can't test,
+-- compare or send one, so a secret reads as nothing here. (An older client has none.)
+local IsSecret = issecretvalue or function() return false; end
+local function Plain(value)
+	if IsSecret(value) then
+		return nil;
+	end
+	return value;
+end
+
+-- A text box's text ("" when it's a secret).
+local function TextOf(box)
+	return Plain(box:GetText()) or "";
+end
+
 ns.BACK, ns.CHAT, ns.DB, ns.DEFAULTS, ns.EDGE, ns.ENTER = BACK, CHAT, DB, DEFAULTS, EDGE, ENTER;
-ns.FOOTER, ns.GAP, ns.IsOpen, ns.KEYS_TOP, ns.KEY_HEIGHT = FOOTER, GAP, IsOpen, KEYS_TOP, KEY_HEIGHT;
+ns.FOOTER, ns.GAP, ns.IsOpen, ns.IsSecret, ns.KEYS_TOP, ns.KEY_HEIGHT = FOOTER, GAP, IsOpen, IsSecret, KEYS_TOP, KEY_HEIGHT;
 ns.KeyUnits, ns.KeyWidth, ns.LETTERS, ns.LINE_INSET = KeyUnits, KeyWidth, LETTERS, LINE_INSET;
-ns.LINE_TOP, ns.LettersPage, ns.OverChat, ns.PAGES = LINE_TOP, LettersPage, OverChat, PAGES;
+ns.LINE_TOP, ns.LettersPage, ns.OverChat, ns.PAGES, ns.Plain = LINE_TOP, LettersPage, OverChat, PAGES, Plain;
 ns.PAGE_KEY_UNITS, ns.PROMPT_BOTTOM, ns.PROMPT_SIZE = PAGE_KEY_UNITS, PROMPT_BOTTOM, PROMPT_SIZE;
 ns.PROMPT_SPACING, ns.Print, ns.ROW, ns.SHIFT, ns.SPACE = PROMPT_SPACING, Print, ROW, SHIFT, SPACE;
-ns.SPECIAL_KEYS, ns.SYMBOLS, ns.Setting = SPECIAL_KEYS, SYMBOLS, Setting;
+ns.SPECIAL_KEYS, ns.SYMBOLS, ns.Setting, ns.TextOf = SPECIAL_KEYS, SYMBOLS, Setting, TextOf;
 ns.UsesGamepadUI, ns.Utf8Length, ns.WidestRow = UsesGamepadUI, Utf8Length, WidestRow;
 ns.chatChoices, ns.keys, ns.suggestions = chatChoices, keys, suggestions;

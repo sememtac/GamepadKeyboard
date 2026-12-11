@@ -9,7 +9,7 @@ local CloseChatList, ENTER, EnterButton = ns.CloseChatList, ns.ENTER, ns.EnterBu
 local GetManager, Insert, IsOpen, KEY_HEIGHT = ns.GetManager, ns.Insert, ns.IsOpen, ns.KEY_HEIGHT;
 local KeyUnits, KeyWidth, MAX_LINE, Press, Print = ns.KeyUnits, ns.KeyWidth, ns.MAX_LINE, ns.Press, ns.Print;
 local Reviewed, SPACE, SPECIAL_KEYS, Setting = ns.Reviewed, ns.SPACE, ns.SPECIAL_KEYS, ns.Setting;
-local Sync, UpdateLabels, UpdatePreview = ns.Sync, ns.UpdateLabels, ns.UpdatePreview;
+local Sync, TextOf, UpdateLabels, UpdatePreview = ns.Sync, ns.TextOf, ns.UpdateLabels, ns.UpdatePreview;
 
 local toldBoxLine = false; -- said once: a line in the chat box is sent from there
 
@@ -62,7 +62,7 @@ local function EnterPostClick(button)
 		return;
 	end
 	if overChat then
-		if sentLine == "" and S.text == "" and (box:GetText() or "") ~= "" then
+		if sentLine == "" and S.text == "" and TextOf(box) ~= "" then
 			Close(); -- back on the chat box, its line still in it, in the chat the chat key picked
 			if not toldBoxLine then
 				toldBoxLine = true;

@@ -6,7 +6,8 @@ local S = ns.S;
 local BACK, CHAT, CanSteer, ChatKey, ChatLabel = ns.BACK, ns.CHAT, ns.CanSteer, ns.ChatKey, ns.ChatLabel;
 local ChatLine, ChatTypesToUse, EDGE, EntryChat = ns.ChatLine, ns.ChatTypesToUse, ns.EDGE, ns.EntryChat;
 local FOOTER, GAP, IsOpen, KEYS_TOP, KEY_HEIGHT = ns.FOOTER, ns.GAP, ns.IsOpen, ns.KEYS_TOP, ns.KEY_HEIGHT;
-local LETTERS, LINE_INSET, LINE_TOP, LastTell = ns.LETTERS, ns.LINE_INSET, ns.LINE_TOP, ns.LastTell;
+local ChatOf, LETTERS, LINE_INSET, LINE_TOP = ns.ChatOf, ns.LETTERS, ns.LINE_INSET, ns.LINE_TOP;
+local LastTell, TextOf = ns.LastTell, ns.TextOf;
 local LettersPage, MAX_LINE, OverChat, Override = ns.LettersPage, ns.MAX_LINE, ns.OverChat, ns.Override;
 local PointAt, ROW, RefreshNavigation, SHIFT = ns.PointAt, ns.ROW, ns.RefreshNavigation, ns.SHIFT;
 local SPACE, SPECIAL_KEYS, SYMBOLS, SameChat = ns.SPACE, ns.SPECIAL_KEYS, ns.SYMBOLS, ns.SameChat;
@@ -103,7 +104,7 @@ local BOX_LINE_HINT = "|cff808080   in the chat box: Enter, then A sends it|r";
 
 local function BoxLine()
 	if OverChat() and S.text == "" then
-		local boxText = S.target:GetText() or "";
+		local boxText = TextOf(S.target);
 		if boxText ~= "" then
 			return boxText;
 		end
@@ -197,7 +198,7 @@ local function SetTyped(newText, newCursor)
 	S.cursor = newCursor or Utf8Length(S.text);
 	if S.target and not S.isChat then
 		S.target:SetText(S.text);
-		S.text = S.target:GetText() or ""; -- the box may change it
+		S.text = TextOf(S.target); -- the box may change it
 		S.cursor = math.min(S.cursor, Utf8Length(S.text));
 	end
 	UpdatePreview();
@@ -209,7 +210,7 @@ local function Sync()
 	if S.isChat then
 		return;
 	end
-	local current = S.target and S.target:GetText() or "";
+	local current = S.target and TextOf(S.target) or "";
 	if current ~= S.text then
 		S.text = current;
 		S.cursor = Utf8Length(S.text);
@@ -291,7 +292,7 @@ end
 
 local function SetChat(entry)
 	S.chat = EntryChat(entry);
-	if (S.target:GetText() or "") ~= "" then
+	if TextOf(S.target) ~= "" then
 		-- The chat box's own line goes there too: its chat (attributes - what its send reads, and they come
 		-- back clean) and its header (Blizzard's, which only redraws).
 		S.target:SetAttribute("chatType", S.chat.chatType);
@@ -401,7 +402,7 @@ local function KeepChatDraft()
 	-- sticky type)
 	S.chatDraft = { text = S.text, chat = S.chat, boxChats = {
 		[S.seenChat] = true,
-		[ChatKey({ chatType = S.target:GetAttribute("stickyType"), tellTarget = S.target:GetAttribute("tellTarget") })] = true,
+		[ChatKey(ChatOf(S.target, "stickyType"))] = true,
 	} };
 end
 

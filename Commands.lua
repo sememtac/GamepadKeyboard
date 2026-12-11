@@ -3,11 +3,12 @@
 local ADDON_NAME, ns = ...;
 local S = ns.S;
 local DB, DEFAULTS, LooksUpNames, MAX_SUGGESTIONS = ns.DB, ns.DEFAULTS, ns.LooksUpNames, ns.MAX_SUGGESTIONS;
-local Print, SetOption, Setting, Utf8Length = ns.Print, ns.SetOption, ns.Setting, ns.Utf8Length;
+local Plain, Print, SetOption, Setting = ns.Plain, ns.Print, ns.SetOption, ns.Setting;
+local TextOf, Utf8Length = ns.TextOf, ns.Utf8Length;
 
 -- /gk names: what the name lookup does for the last box typed into (for a box that should show names).
 local function DescribeNames(box)
-	local name = box:GetName() or "That text box";
+	local name = Plain(box:GetName()) or "That text box";
 	if not LooksUpNames(box) then
 		Print(("%s doesn't look names up as the keyboard sees it (lookup: %s, Blizzard's: %s, include / exclude: %s, own handler: %s)."):format(
 			name, tostring(box.autoCompleteSource ~= nil),
@@ -16,7 +17,7 @@ local function DescribeNames(box)
 			tostring(box.customAutoCompleteFunction ~= nil)));
 		return;
 	end
-	local typed = box:GetText() or "";
+	local typed = TextOf(box);
 	local ok, results = pcall(C_AutoComplete.GetAutoCompleteResults, typed, MAX_SUGGESTIONS + 1, Utf8Length(typed), true, unpack(box.autoCompleteParams));
 	if not ok then
 		Print(("%s: the lookup for \"%s\" failed: %s"):format(name, typed, tostring(results)));

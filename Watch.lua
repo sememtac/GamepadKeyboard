@@ -5,10 +5,11 @@ local ADDON_NAME, ns = ...;
 local S = ns.S;
 local CanType, ChatFor, ChatKey, ChatOf = ns.CanType, ns.ChatFor, ns.ChatKey, ns.ChatOf;
 local ClearShortcuts, Close, CreateKeyboard = ns.ClearShortcuts, ns.Close, ns.CreateKeyboard;
-local EditModeAfterCombat, EndPreview, GetManager = ns.EditModeAfterCombat, ns.EndPreview, ns.GetManager;
-local HideChatList, Insert, IsOpen, IsWhisper = ns.HideChatList, ns.Insert, ns.IsOpen, ns.IsWhisper;
-local KeepChatDraft, Layout, LettersPage = ns.KeepChatDraft, ns.Layout, ns.LettersPage;
-local LooksUpNames, OverChat, Position, Print = ns.LooksUpNames, ns.OverChat, ns.Position, ns.Print;
+local EditModeAfterCombat, EndPreview, GetManager, HIDDEN = ns.EditModeAfterCombat, ns.EndPreview, ns.GetManager, ns.HIDDEN;
+local HideChatList, Insert, IsOpen, IsSecret = ns.HideChatList, ns.Insert, ns.IsOpen, ns.IsSecret;
+local IsWhisper, KeepChatDraft, Layout, LettersPage = ns.IsWhisper, ns.KeepChatDraft, ns.Layout, ns.LettersPage;
+local LooksUpNames, OverChat, Plain, Position = ns.LooksUpNames, ns.OverChat, ns.Plain, ns.Position;
+local Print, TextOf = ns.Print, ns.TextOf;
 local RebindShortcuts, RefreshNavigation = ns.RebindShortcuts, ns.RefreshNavigation;
 local RegisterOptions, Reviewed, Sayable, Setting = ns.RegisterOptions, ns.Reviewed, ns.Sayable, ns.Setting;
 local Sync, TellCantType, Unregister = ns.Sync, ns.TellCantType, ns.Unregister;
@@ -24,9 +25,10 @@ local chatHadFocus; -- while open over chat: whether the chat box had typing foc
 local function SetTarget(box)
 	S.target = box;
 	local parent = box:GetParent();
-	local reviewed = not box:GetName() and Reviewed(box); -- (one of Blizzard's without a name: where it is)
+	local name = Plain(box:GetName());
+	local reviewed = not name and Reviewed(box); -- (one of Blizzard's without a name: where it is)
 	lastBoxName = reviewed and table.concat(reviewed.box, ".")
-		or (box:GetName() or "an unnamed text box") .. " in " .. tostring(parent and parent:GetName() or "an unnamed frame");
+		or (name or "an unnamed text box") .. " in " .. tostring(parent and Plain(parent:GetName()) or "an unnamed frame");
 	chatHadFocus = nil; -- a new box: no focus seen yet
 	S.whisperedTo = nil; -- (the box's own, if it's in one, at the next preview)
 	HideChatList();
@@ -42,7 +44,7 @@ local function SetTarget(box)
 		S.seenChat = ChatKey(boxChat);
 	else
 		S.lastNamesBox = box;
-		S.text = box:GetText() or "";
+		S.text = TextOf(box);
 	end
 	S.cursor = Utf8Length(S.text);
 	S.page = box:IsNumeric() and "numbers" or LettersPage();
@@ -97,16 +99,32 @@ local function ControllerAsked()
 	return PadButtonDown() or lastInput == "gamepad";
 end
 
+-- A box the game keeps from addon code: forbidden, or one it made secret - the chat box once it holds the
+-- name of someone it hides (a whisper in combat or an instance): from then on all it says of itself comes
+-- back secret, which addon code can't test.
+local function Hidden(box)
+	local forbidden = box:IsForbidden();
+	return IsSecret(forbidden) or forbidden;
+end
+
 local function ShouldOpen(box)
-	if not (not box:IsForbidden() -- (first: a forbidden box answers nothing else)
+	local forbidden = box:IsForbidden(); -- (first: a forbidden box answers nothing else)
+	if not ((IsSecret(forbidden) or not forbidden)
 		and Setting("autoOpen")
 		and ControllerAsked()
 		and not InCombatLockdown()
 		and UsesGamepadUI()
 		and GetManager() ~= nil
-		and not IsOpen()
-		and box:IsObjectType("EditBox")
-		and box:IsVisible()) then
+		and not IsOpen()) then
+		return false;
+	end
+	if IsSecret(forbidden) then
+		if box.chatFrame then
+			TellCantType(box); -- (a chat box: its chat reads as hidden)
+		end
+		return false;
+	end
+	if not (box:IsObjectType("EditBox") and box:IsVisible()) then
 		return false;
 	end
 	if not CanType(box) then
@@ -120,7 +138,7 @@ end
 -- window, A on another box): the keyboard types there now - in place, the controller staying where it is
 -- (back to the keyboard with LT / RT). A real keyboard's or the mouse's: the keyboard steps aside.
 local function SwitchTo(box)
-	if box:IsForbidden() or not (ControllerAsked() and box:IsObjectType("EditBox") and box:IsVisible()) then
+	if Hidden(box) or not (ControllerAsked() and box:IsObjectType("EditBox") and box:IsVisible()) then
 		Close();
 		return;
 	end
@@ -140,9 +158,14 @@ local function SwitchTo(box)
 end
 
 -- Asked for again on a box that already has focus (A on a name box again, Chat chosen again on the menu
--- dial): no focus change to watch, so these are hooked. Not while closing, which focuses the box itself.
+-- dial): no focus change to watch, so these are hooked. Not while closing, which focuses the box itself. (A
+-- secret box goes on to ShouldOpen, which says why not.)
 local function Requested(box)
-	if S.closing or not box or box:IsForbidden() or not box:HasFocus() then
+	if S.closing or not box then
+		return;
+	end
+	local forbidden = box:IsForbidden();
+	if not IsSecret(forbidden) and (forbidden or not box:HasFocus()) then
 		return;
 	end
 	if ShouldOpen(box) then
@@ -168,7 +191,7 @@ hooksecurefunc(EditBoxMethods(), "SetFocus", Requested);
 -- the auction house took it as a search.
 if ChatFrameUtil and ChatFrameUtil.InsertLink and ChatFrameUtil.GetActiveWindow then
 	hooksecurefunc(ChatFrameUtil, "InsertLink", function(link)
-		if IsOpen() and OverChat() and type(link) == "string" and link ~= ""
+		if IsOpen() and OverChat() and not IsSecret(link) and type(link) == "string" and link ~= ""
 			and not ChatFrameUtil.GetActiveWindow() and not (AuctionHouseFrame and AuctionHouseFrame:IsVisible()) then
 			Insert(link);
 		end
@@ -188,8 +211,8 @@ end
 local lastFocus;
 local function CloseIfBoxGone()
 	-- Its box gone (the window closed, Enter hid it; for chat its window - the chat box itself can hide as it
-	-- empties): the keyboard goes too.
-	if IsOpen() and S.target and not (S.isChat and S.target.chatFrame or S.target):IsVisible() then
+	-- empties) or made secret: the keyboard goes too.
+	if IsOpen() and S.target and (Hidden(S.target) or not (S.isChat and S.target.chatFrame or S.target):IsVisible()) then
 		Close();
 	end
 end
@@ -197,11 +220,12 @@ end
 local function FollowChatBoxChat()
 	if IsOpen() and OverChat() then
 		-- A whisper started elsewhere while the keyboard is up (a name's menu, the reply key): the line goes
-		-- there. Other changes are the chat box's own (emptied as it lost focus: back to its usual chat).
+		-- there - or, one it can't say (a hidden name too), it steps aside. Other changes are the chat box's
+		-- own (emptied as it lost focus: back to its usual chat).
 		local boxChat = ChatOf(S.target);
 		local seen = ChatKey(boxChat);
 		if seen ~= S.seenChat then
-			if IsWhisper(boxChat.chatType) and boxChat.tellTarget and not Sayable(boxChat) then
+			if boxChat.chatType == HIDDEN or (IsWhisper(boxChat.chatType) and boxChat.tellTarget and not Sayable(boxChat)) then
 				local box = S.target;
 				Close(); -- (the line waits, in its own chat: this one is new to it)
 				TellCantType(box);
@@ -219,7 +243,7 @@ end
 local function FollowChatBox()
 	if IsOpen() and OverChat() then
 		UpdateChatKey();
-		local boxText = S.target:GetText() or "";
+		local boxText = TextOf(S.target);
 		if boxText ~= seenBoxText then
 			seenBoxText = boxText;
 			UpdatePreview(); -- (a link put in the chat box's own line)

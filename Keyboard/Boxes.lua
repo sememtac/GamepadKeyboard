@@ -3,7 +3,7 @@
 
 local ADDON_NAME, ns = ...;
 local S = ns.S;
-local ChatFor, Print, Sayable = ns.ChatFor, ns.Print, ns.Sayable;
+local ChatFor, HIDDEN, Plain, Print, Sayable = ns.ChatFor, ns.HIDDEN, ns.Plain, ns.Print, ns.Sayable;
 
 -- Blizzard's own text boxes looked through: what typing runs there (as this addon's doing) only redraws,
 -- reads or filters a list, and what they lead to reads the box itself (GetText / GetNumber) - so the calls
@@ -112,7 +112,7 @@ local function MadeByBlizzard(box)
 	if issecurevariable then
 		local frame = box;
 		while frame and frame ~= UIParent do
-			local name = frame:GetName();
+			local name = Plain(frame:GetName());
 			if name and _G[name] == frame then
 				return issecurevariable(name) and true or false;
 			end
@@ -163,8 +163,12 @@ local function TellCantType(box)
 		local chatType = tostring(ChatFor(box).chatType);
 		if not toldAbout[chatType] then
 			toldAbout[chatType] = true;
-			Print(("not for %s: Blizzard sends that only from its own chat box. A real keyboard types there as usual."):format(
-				chatType == "BN_WHISPER" and "Battle.net whispers" or ("this chat (" .. chatType .. ")")));
+			if chatType == HIDDEN then
+				Print("not for this chat now: the game keeps it secret from addons (a whisper to a name it hides, in combat or an instance). A real keyboard types there as usual. If it stays that way, a /reload brings the keyboard back.");
+			else
+				Print(("not for %s: Blizzard sends that only from its own chat box. A real keyboard types there as usual."):format(
+					chatType == "BN_WHISPER" and "Battle.net whispers" or ("this chat (" .. chatType .. ")")));
+			end
 		end
 	elseif not toldAbout[box] then
 		toldAbout[box] = true;
@@ -172,10 +176,10 @@ local function TellCantType(box)
 			Print(SpecialNote(box));
 		elseif MadeByBlizzard(box) then
 			Print(("not for %s: it's the game's own text box, and typing into it from an addon gets the game to block the addon. A real keyboard types there as usual."):format(
-				box:GetName() or "this text box"));
+				Plain(box:GetName()) or "this text box"));
 		else
 			Print(("not for %s: there's no telling whose text box it is (the game's own would get the addon blocked). A real keyboard types there as usual."):format(
-				box:GetName() or "this text box"));
+				Plain(box:GetName()) or "this text box"));
 		end
 	end
 end

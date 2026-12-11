@@ -542,4 +542,60 @@ check(kb:IsShown() and not kb.ChatHeader.shown and kb.Preview.points[1][1] == "T
 kb:SmartNavigationCloseHandler(); outside:ClearFocus(); poll()
 lastTell, lastTellType = nil, nil
 
+-- ---- chat: the game's secrets -------------------------------------------------------------------------------
+-- Forever, as Midnight, hands addon code secrets for some values in combat or an instance: a whisperer's name -
+-- and once the chat box holds one, whatever it's asked (IsForbidden, GetName, its attributes). A secret can't
+-- be tested: the keyboard takes one as nothing, and a chat it can't read as one it can't say.
+local said = #world.printed
+openChat("SAY"); poll()
+kb:SmartNavigationCloseHandler(); poll() -- (B: back on the chat box, typing focus in it)
+chatBox.secretObject = true -- (a reply to a hidden name, say)
+menuDialChat(); poll()
+check(not kb:IsShown() and #world.printed == said + 1 and world.printed[#world.printed]:find("keeps it secret", 1, true),
+	"the chat box made secret, then Chat on the menu dial (focus staying in it): the keyboard doesn't open, and says why")
+check(manager.focusedFrame == chatFrame and chatBox:HasFocus(), "...the chat box keeps the controller (a real keyboard types there)")
+chatBox:ClearFocus(); manager:FrameHidden(chatFrame); poll()
+openChat("SAY"); poll()
+check(not kb:IsShown() and #world.printed == said + 1, "...Chat on it again (focus moving to it): still not, said once")
+chatBox.secretObject = nil -- (a /reload makes Blizzard's boxes anew)
+chatBox:ClearFocus(); manager:FrameHidden(chatFrame); poll()
+openChat("WHISPER", W.secret("Zed")); poll()
+check(not kb:IsShown() and #world.printed == said + 1, "a whisper to a name kept secret: no keyboard either (no macro line can say it)")
+chatBox.attrs.tellTarget = nil
+chatBox:ClearFocus(); manager:FrameHidden(chatFrame); poll()
+lastTell, lastTellType = W.secret("Zed"), "WHISPER"
+openChat("SAY"); poll()
+local offered = chatList()
+check(kb:IsShown() and not offered:find("To ", 1, true), "whoever whispered last kept secret: no reply offered (" .. offered .. ")")
+chatBox.text = W.secret("/w Zed "); poll()
+playerClick(key("SPACE")); playerClick(key("BACK"))
+check(kb:IsShown() and preview() == CARET, "a secret in the chat box's own line: taken as no line")
+chatBox.text = ""
+ChatFrameUtil.InsertLink(W.secret("[Zed's Sword]"))
+check(preview() == CARET, "a secret link: not taken into the line")
+type("hi")
+chatBox.secretObject = true; poll()
+check(not kb:IsShown(), "the chat box made secret while the keyboard is up: the keyboard goes")
+check(secretsLeaked() == nil, "...the line kept with nothing secret in it (" .. tostring(secretsLeaked()) .. ")")
+chatBox.secretObject = nil
+chatBox:ClearFocus(); manager:FrameHidden(chatFrame); poll()
+openChat("SAY"); poll()
+check(kb:IsShown() and preview() == "Hi" .. CARET and key("CHAT").text == "Say", "...its line waits, in its chat")
+kb:SmartNavigationCloseHandler(); chatBox:ClearFocus(); manager:FrameHidden(chatFrame); poll()
+openChat("WHISPER", W.secret("Zed")); poll()
+check(not kb:IsShown(), "a line waiting in Say, then a whisper started to a name kept secret: no keyboard (not the line to Say)")
+chatBox.attrs.tellTarget = nil
+chatBox:ClearFocus(); manager:FrameHidden(chatFrame); poll()
+openChat("SAY"); poll()
+check(kb:IsShown() and preview() == "Hi" .. CARET, "...the line still waits")
+chatBox.attrs.chatType, chatBox.attrs.tellTarget = "WHISPER", W.secret("Zed"); poll() -- (the reply key, say)
+check(not kb:IsShown(), "a whisper to a name kept secret started while the keyboard is up: it steps aside (not the line to Say)")
+chatBox.attrs.chatType, chatBox.attrs.tellTarget = "SAY", nil
+chatBox:ClearFocus(); manager:FrameHidden(chatFrame); poll()
+openChat("SAY"); poll()
+check(kb:IsShown() and preview() == "Hi" .. CARET, "...its line waits")
+check(secretsLeaked() == nil, "no secret taken into the keyboard's line, chats, notes or macro lines (" .. tostring(secretsLeaked()) .. ")")
+endChat()
+lastTell, lastTellType = nil, nil
+
 finish()
